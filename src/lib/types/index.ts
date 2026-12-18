@@ -246,3 +246,55 @@ export interface Subscription {
   last_paid_date?: string;
   created_at?: string;
 }
+
+export type TimeMachinePhase = 'upcoming' | 'editable' | 'sealed' | 'opened';
+
+export interface TimeMachine {
+  id?: string;
+  created_by?: string;
+  partner_id: string;
+  name: string;
+  description: string;
+  start_date: string;
+  seal_date: string;
+  open_date: string;
+  created_at?: string;
+}
+
+export interface TimeMachineQuestion {
+  id?: string;
+  machine_id?: string;
+  question: string;
+  created_at?: string;
+}
+
+export interface TimeMachineAnswer {
+  id?: string;
+  question_id: string;
+  user_id?: string;
+  answer: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface TimeMachineMedia {
+  id?: string;
+  machine_id?: string;
+  user_id?: string;
+  kind: 'photo' | 'video';
+  storage_path: string;
+  mime_type: string;
+  caption: string;
+  created_at?: string;
+}
+
+export interface TimeMachineLink {
+  id?: string;
+  machine_id?: string;
+  user_id?: string;
+  url: string;
+  title: string;
+  description: string;
+  og_image: string;
+  created_at?: string;
+}

@@ -1,5 +1,6 @@
 import { notificationStore } from '$lib/stores/notifications.svelte';
-import type { Task, CalendarEvent, CalendarTodo, Subscription } from '$lib/types';
+import type { Task, CalendarEvent, CalendarTodo, Subscription, TimeMachine } from '$lib/types';
+import { getTimeMachineAlert, todayISODate } from '$lib/utils/timeMachine';
 
 export function checkAndCreateNotifications(
   tasks: Task[],
@@ -113,6 +114,28 @@ export function checkAndCreateNotifications(
         link: '/expenses'
       });
     }
+  }
+}
+
+export function checkTimeMachineNotifications(machines: TimeMachine[]) {
+  if (typeof localStorage === 'undefined') return;
+  const today = todayISODate();
+
+  for (const machine of machines) {
+    if (!machine.id) continue;
+    const alert = getTimeMachineAlert(machine, today);
+    if (!alert) continue;
+
+    const key = `vitacora_tm_alert_${machine.id}_${alert.tier}`;
+    if (localStorage.getItem(key)) continue;
+    localStorage.setItem(key, today);
+
+    notificationStore.addNotification({
+      type: alert.type,
+      title: alert.title,
+      message: alert.message,
+      link: `/partner?tab=time-machine&machine=${machine.id}`
+    });
   }
 }
 

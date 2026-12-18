@@ -1,6 +1,6 @@
 {
   "name": "vitacora",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "scripts": {
     "dev": "vite dev",
@@ -35,6 +35,7 @@
     "flowbite-svelte": "^1.33.1",
     "gridstack": "^11.5.1",
     "html2canvas": "^1.4.1",
+    "mediabunny": "1.66.8",
     "svelte-dnd-action": "^0.9.46",
     "tailwindcss": "^4.3.3",
     "ws": "^8.20.1"

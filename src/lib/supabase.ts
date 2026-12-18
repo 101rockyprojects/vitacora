@@ -22,6 +22,9 @@ export const supabase = {
   get realtime() {
     return getSupabaseClient().realtime;
   },
+  get storage() {
+    return getSupabaseClient().storage;
+  },
   from(table: string) {
     return getSupabaseClient().from(table);
   },

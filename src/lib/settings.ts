@@ -62,7 +62,8 @@ export const TABS: Record<TabGroup, TabDef[]> = {
     { id: 'connection', label: 'Conexión', icon: '♥' },
     { id: 'movies', label: 'Películas', icon: '🎬' },
     { id: 'ideas', label: 'Ideas', icon: '💡' },
-    { id: 'links', label: 'Enlaces útiles', icon: '🔗' }
+    { id: 'links', label: 'Enlaces útiles', icon: '🔗' },
+    { id: 'time-machine', label: 'Máquina del tiempo', icon: '⏳' }
   ]
 };
 

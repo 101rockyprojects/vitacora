@@ -6,6 +6,7 @@
   import MovieRoulette from './MovieRoulette.svelte';
   import PartnerIdeas from './PartnerIdeas.svelte';
   import UsefulLinks from './UsefulLinks.svelte';
+  import TimeMachine from './TimeMachine.svelte';
 
 
   const userId = $derived(page.data.user?.id ?? page.data.session?.user?.id ?? '');
@@ -62,6 +63,8 @@
     <PartnerIdeas userId={userId} />
   {:else if activeTab === 'links'}
     <UsefulLinks userId={userId} />
+  {:else if activeTab === 'time-machine'}
+    <TimeMachine userId={userId} />
   {/if}
 </div>
 

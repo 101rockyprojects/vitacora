@@ -21,6 +21,10 @@ import type {
   Subscription,
   SuccessExperience,
   Task,
+  TimeMachine,
+  TimeMachineAnswer,
+  TimeMachineLink,
+  TimeMachineMedia,
   UsefulLink,
   UserBadge,
   XpLog
@@ -426,7 +430,21 @@ export function createRepository(
         }
         return data.signedUrl;
       },
-      deleteMemory: (path: string) => client.storage.from('memories').remove([path])
+      deleteMemory: (path: string) => client.storage.from('memories').remove([path]),
+      uploadTimeMachineMedia: (path: string, file: Blob, contentType: string) =>
+        client.storage.from('time-machine').upload(path, file, { contentType, upsert: false }),
+      getTimeMachineSignedUrl: async (path: string) => {
+        const { data, error } = await client.storage
+          .from('time-machine')
+          .createSignedUrl(path, 300);
+        if (error || !data) {
+          console.error('Time machine signed URL error:', error);
+          return null;
+        }
+        return data.signedUrl;
+      },
+      deleteTimeMachineMedia: (path: string) =>
+        client.storage.from('time-machine').remove([path])
     },
 
     partner: {
@@ -600,6 +618,60 @@ export function createRepository(
       update: (id: string, values: Partial<CoupleLink>) =>
         client.from('couple_links').update(values).eq('id', id),
       remove: (id: string) => client.from('couple_links').delete().eq('id', id)
+    },
+
+    timeMachines: {
+      list: () =>
+        client.from('time_machines').select('*').order('open_date', { ascending: true }),
+      insert: (machine: Omit<TimeMachine, 'id' | 'created_by' | 'created_at'>) =>
+        client.from('time_machines').insert({ ...machine, created_by: uid() }).select().single(),
+      updateMeta: (id: string, values: Pick<TimeMachine, 'name' | 'description'>) =>
+        client.from('time_machines').update(values).eq('id', id),
+      remove: (id: string) => client.from('time_machines').delete().eq('id', id),
+
+      questions: {
+        list: (machineId: string) =>
+          client.from('time_machine_questions').select('*').eq('machine_id', machineId).order('created_at', { ascending: true }),
+        insert: (machineId: string, question: string) =>
+          client.from('time_machine_questions').insert({ machine_id: machineId, question }).select().single(),
+        remove: (id: string) => client.from('time_machine_questions').delete().eq('id', id)
+      },
+
+      answers: {
+        listByQuestions: async (questionIds: string[]): Promise<{ data: TimeMachineAnswer[] | null; error: unknown }> => {
+          if (questionIds.length === 0) return { data: [] as TimeMachineAnswer[], error: null };
+          const { data, error } = await client
+            .from('time_machine_answers')
+            .select('*')
+            .in('question_id', questionIds);
+          return { data: data as TimeMachineAnswer[] | null, error };
+        },
+        upsert: (questionId: string, answer: string) =>
+          client.from('time_machine_answers').upsert({
+            question_id: questionId,
+            user_id: uid(),
+            answer,
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'question_id,user_id' }).select().single()
+      },
+
+      media: {
+        list: (machineId: string) =>
+          client.from('time_machine_media').select('*').eq('machine_id', machineId).order('created_at', { ascending: true }),
+        insert: (item: Omit<TimeMachineMedia, 'id' | 'user_id' | 'created_at'>) =>
+          client.from('time_machine_media').insert({ ...item, user_id: uid() }).select().single(),
+        remove: (id: string) => client.from('time_machine_media').delete().eq('id', id)
+      },
+
+      links: {
+        list: (machineId: string) =>
+          client.from('time_machine_links').select('*').eq('machine_id', machineId).order('created_at', { ascending: true }),
+        insert: (item: Omit<TimeMachineLink, 'id' | 'user_id' | 'created_at'>) =>
+          client.from('time_machine_links').insert({ ...item, user_id: uid() }).select().single(),
+        update: (id: string, values: Pick<TimeMachineLink, 'url' | 'title' | 'description' | 'og_image'>) =>
+          client.from('time_machine_links').update(values).eq('id', id),
+        remove: (id: string) => client.from('time_machine_links').delete().eq('id', id)
+      }
     }
   };
 }

@@ -10,9 +10,10 @@
     Expense,
     CalendarTodo,
     Subscription,
+    TimeMachine,
   } from "$lib/types";
   import { levelFromXp, getAreaXP } from "$lib/utils/xp";
-  import { checkAndCreateNotifications } from "$lib/utils/notifications";
+  import { checkAndCreateNotifications, checkTimeMachineNotifications } from "$lib/utils/notifications";
   import Stats from "./Stats.svelte";
   import AreaXP from "./AreaXP.svelte";
   import TasksPanel from "./TasksPanel.svelte";
@@ -27,6 +28,7 @@
   let calendarTodos = $state<CalendarTodo[]>([]);
   let expenses = $state<Expense[]>([]);
   let subscriptions = $state<Subscription[]>([]);
+  let timeMachines = $state<TimeMachine[]>([]);
   let areaXP: Record<string, number> = $state({});
   let totalXP = $derived(Object.values(areaXP).reduce((a, b) => a + b, 0));
   let globalLevel = $derived(levelFromXp(totalXP));
@@ -54,7 +56,7 @@
   });
 
   async function loadDashboard() {
-    const [tasksRes, booksRes, badgesRes, calRes, expRes, calTodosRes, subRes] =
+    const [tasksRes, booksRes, badgesRes, calRes, expRes, calTodosRes, subRes, tmRes] =
       await Promise.all([
         repo.tasks.list(),
         repo.books.list(),
@@ -63,6 +65,7 @@
         repo.expenses.list(),
         repo.calendarTodos.list(),
         repo.subscriptions.listActive(),
+        repo.timeMachines.list(),
       ]);
 
     tasks = tasksRes.data || [];
@@ -71,11 +74,13 @@
     calendarTodos = calTodosRes.data || [];
     expenses = expRes.data || [];
     subscriptions = subRes.data || [];
+    timeMachines = tmRes.data || [];
     userBadgesCount = badgesRes.data?.length || 0;
     areaXP = await getAreaXP(userId);
     loading = false;
 
     checkAndCreateNotifications(tasks, calEvents, calendarTodos, subscriptions);
+    checkTimeMachineNotifications(timeMachines);
 
     if (browser && localStorage.getItem("vitacora_just_logged_in")) {
       localStorage.removeItem("vitacora_just_logged_in");
