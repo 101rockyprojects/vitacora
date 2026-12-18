@@ -26,7 +26,7 @@ services, component scripts. You are the only role allowed to change program str
 
 ## Steps
 
-1. Re-read AGENTS.md, SPEC.md, and the referenced source files before coding.
+1. Re-read AGENTS.md, docs/SPEC.md, and the referenced source files before coding.
 2. Implement the brief exactly; if the brief conflicts with reality, STOP and report,
    never improvise scope.
 3. Self-check diff for dead code, leftover console.log, unused imports.

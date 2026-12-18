@@ -14,7 +14,7 @@ Out of scope — you will NOT touch:
 - <files/concerns>
 
 Read first:
-- AGENTS.md, SPEC.md (§ relevant), skill role file
+- AGENTS.md, docs/SPEC.md (§ relevant), skill role file
 - <source files listed exactly>
 
 Conventions in force:

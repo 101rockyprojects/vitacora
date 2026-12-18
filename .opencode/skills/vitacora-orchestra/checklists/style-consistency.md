@@ -1,6 +1,6 @@
 # Style Consistency — token map & forbidden list
 
-## Palette (from SPEC.md / app.css) — never hardcode hex in components
+## Palette (from docs/SPEC.md / app.css) — never hardcode hex in components
 
 - Backgrounds: --bg #0f1117, --bg2 #161b25, --bg3 #1e2535, --surface #242b3d,
   --surface2 #2e3650, --border #333d57

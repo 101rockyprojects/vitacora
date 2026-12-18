@@ -22,7 +22,7 @@ See `checklists/style-consistency.md` for the palette/typography/spacing map and
 
 ## Steps
 
-1. Read the current rendered structure of the components in the brief and SPEC.md §UI.
+1. Read the current rendered structure of the components in the brief and docs/SPEC.md §UI.
 2. Apply only the brief's visual scope + obvious consistency fixes you discover; list
    anything else as "suggestions" in the report, do not expand scope.
 3. Svelte-scoped styles stay inside the component; global additions belong in

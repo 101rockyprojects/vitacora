@@ -19,7 +19,7 @@ the user directly.
    user via Supabase SQL Editor. Keep them idempotent.
 5. No `any` in .ts files. No hardcoded colors — reuse tokens from `src/app.css`.
 6. Svelte 5 runes only. TypeScript strict. Spanish UI copy. No comments unless asked.
-7. Read AGENTS.md, SPEC.md, DESIGN.md before dispatching briefs.
+7. Read AGENTS.md, docs/SPEC.md, docs/DESIGN.md before dispatching briefs.
 
 ## Roles
 
