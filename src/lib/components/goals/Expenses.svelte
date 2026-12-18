@@ -37,7 +37,9 @@
     is_active: true,
   });
 
-  let expenseFilterCategory = $state("");
+  let expenseFilterCategories = $state<string[]>([]);
+  let expenseFilterText = $state("");
+  let selectedExpenseIds = $state<string[]>([]);
   let expenseFilterStartDate = $state("");
   let expenseFilterEndDate = $state("");
   let saving = $state(false);
@@ -77,17 +79,55 @@
     ]);
     expenses = expRes.data || [];
     subscriptions = subRes.data || [];
+    const validIds = new Set(expenses.map((e) => e.id).filter(Boolean));
+    selectedExpenseIds = selectedExpenseIds.filter((id) => validIds.has(id));
     loading = false;
+  }
+
+  const selectedExpenses = $derived(
+    expenses.filter((e) => e.id && selectedExpenseIds.includes(e.id)),
+  );
+
+  const selectedExpensesTotal = $derived(
+    selectedExpenses.reduce((sum, e) => sum + (e.cost || 0), 0),
+  );
+
+  function toggleExpenseSelection(id: string, checked: boolean) {
+    selectedExpenseIds = checked
+      ? [...selectedExpenseIds, id]
+      : selectedExpenseIds.filter((selectedId) => selectedId !== id);
+  }
+
+  function clearExpenseSelection() {
+    selectedExpenseIds = [];
   }
 
   const usedCategories = $derived(
     [...new Set(expenses.map((e) => e.category))].filter(Boolean),
   );
 
+  const categoryFilterLabel = $derived(
+    expenseFilterCategories.length === 0
+      ? "Todas"
+      : expenseFilterCategories.length === 1
+        ? expenseFilterCategories[0]
+        : `${expenseFilterCategories.length} categorías`,
+  );
+
   const filteredExpenses = $derived.by(() => {
     let result = [...expenses];
-    if (expenseFilterCategory) {
-      result = result.filter((e) => e.category === expenseFilterCategory);
+    if (expenseFilterCategories.length > 0) {
+      result = result.filter((e) =>
+        expenseFilterCategories.includes(e.category),
+      );
+    }
+    const query = expenseFilterText.trim().toLowerCase();
+    if (query) {
+      result = result.filter(
+        (e) =>
+          e.name.toLowerCase().includes(query) ||
+          e.category.toLowerCase().includes(query),
+      );
     }
     if (expenseFilterStartDate) {
       result = result.filter((e) => e.expense_date >= expenseFilterStartDate);
@@ -278,7 +318,8 @@
   }
 
   function clearExpenseFilters() {
-    expenseFilterCategory = "";
+    expenseFilterCategories = [];
+    expenseFilterText = "";
     initDates();
   }
 
@@ -335,14 +376,37 @@
 
   <div class="expenses-filters">
     <label class="filter-label">
-      <span>Categoría</span>
-      <select bind:value={expenseFilterCategory} class="expense-filter-select">
-        <option value="">Total</option>
-        {#each usedCategories as cat}
-          <option value={cat}>{cat}</option>
-        {/each}
-      </select>
+      <span>Buscar</span>
+      <input
+        type="search"
+        bind:value={expenseFilterText}
+        class="expense-filter-search"
+        placeholder="Nombre o categoría..."
+      />
     </label>
+    <div class="filter-label">
+      <span>Categoría</span>
+      <details class="category-multiselect">
+        <summary class="expense-filter-select" aria-label="Filtrar por categoría">
+          <span>{categoryFilterLabel}</span>
+          <span class="multiselect-arrow" aria-hidden="true">▾</span>
+        </summary>
+        <div class="multiselect-menu">
+          <button
+            type="button"
+            class="multiselect-all"
+            class:active={expenseFilterCategories.length === 0}
+            onclick={() => (expenseFilterCategories = [])}>Todas</button
+          >
+          {#each usedCategories as cat}
+            <label class="multiselect-option">
+              <input type="checkbox" bind:group={expenseFilterCategories} value={cat} />
+              <span>{cat}</span>
+            </label>
+          {/each}
+        </div>
+      </details>
+    </div>
     <label class="filter-label">
       <span>Desde</span>
       <input
@@ -359,7 +423,7 @@
         class="expense-filter-date"
       />
     </label>
-    {#if expenseFilterCategory || expenseFilterEndDate}
+    {#if expenseFilterCategories.length > 0 || expenseFilterText || expenseFilterEndDate}
       <button class="btn btn-ghost" onclick={clearExpenseFilters}
         >Limpiar</button
       >
@@ -375,7 +439,7 @@
       <div class="skeleton skeleton-circle h-56 w-56"></div>
       <div class="skeleton h-5 w-40"></div>
     </div>
-  {:else if !expenseFilterCategory && expensesByCategory.length > 0}
+  {:else if expenseFilterCategories.length === 0 && expensesByCategory.length > 0}
     <div class="card expenses-chart-card">
       <PieChart
         data={expensesByCategory}
@@ -387,7 +451,7 @@
         Total: <span class="total-amount">{formatCurrency(expensesTotal)}</span>
       </div>
     </div>
-  {:else if expenseFilterCategory && expensesByMonth.length > 0}
+  {:else if expenseFilterCategories.length > 0 && expensesByMonth.length > 0}
     {@const monthData = expensesByMonth}
     {@const grandTotal = monthData.reduce((sum, m) => sum + m.total, 0)}
     <div class="card expenses-total-card">
@@ -398,12 +462,34 @@
           percentage: grandTotal > 0 ? (m.total / grandTotal) * 100 : 0,
         }))}
         type="pie"
-        title="Gastos en {expenseFilterCategory}"
+        title={expenseFilterCategories.length === 1
+          ? `Gastos en ${expenseFilterCategories[0]}`
+          : "Gastos filtrados"}
         moneyFormatter={chartFormatter}
       />
       <div class="expenses-total">
         Total: <span class="total-amount">{formatCurrency(expensesTotal)}</span>
       </div>
+    </div>
+  {/if}
+
+  {#if selectedExpenses.length > 0}
+    <div class="expense-selection-bar card" role="status" aria-live="polite">
+      <span>
+        <strong>{selectedExpenses.length}</strong>
+        {selectedExpenses.length === 1
+          ? "gasto seleccionado"
+          : "gastos seleccionados"}
+        · Suma:
+        <strong class="selection-total"
+          >{formatCurrency(selectedExpensesTotal)}</strong
+        >
+      </span>
+      <button
+        type="button"
+        class="btn btn-ghost"
+        onclick={clearExpenseSelection}>Limpiar selección</button
+      >
     </div>
   {/if}
 
@@ -432,6 +518,16 @@
           <div class="expense-items">
             {#each monthGroup.items as exp (exp.id)}
               <div class="expense-item card">
+                {#if exp.id}
+                  <input
+                    type="checkbox"
+                    class="expense-select"
+                    checked={selectedExpenseIds.includes(exp.id)}
+                    onchange={(e) =>
+                      toggleExpenseSelection(exp.id!, e.currentTarget.checked)}
+                    aria-label="Seleccionar {exp.name}"
+                  />
+                {/if}
                 <div class="expense-info">
                   <div class="expense-name">{exp.name}</div>
                   <div class="expense-category">{exp.category}</div>
@@ -520,7 +616,7 @@
   <div
     class="modal-backdrop"
     role="presentation"
-    onclick={(e) => {
+    onpointerdown={(e) => {
       if (e.target === e.currentTarget) {
         showExpenseForm = false;
         resetExpenseForm();
@@ -614,7 +710,7 @@
   <div
     class="modal-backdrop"
     role="presentation"
-    onclick={(e) => {
+    onpointerdown={(e) => {
       if (e.target === e.currentTarget) {
         showSubForm = false;
         resetSubForm();
@@ -736,13 +832,106 @@
   }
 
   .expense-filter-select,
-  .expense-filter-date {
+  .expense-filter-date,
+  .expense-filter-search {
     padding: 8px 10px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--bg2);
     color: var(--text);
     font-size: 13px;
+  }
+
+  .expense-filter-search {
+    width: 180px;
+  }
+
+  .category-multiselect {
+    position: relative;
+    min-width: 150px;
+  }
+
+  .category-multiselect summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 150px;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .category-multiselect summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .category-multiselect[open] summary {
+    border-color: var(--accent);
+  }
+
+  .multiselect-arrow {
+    color: var(--text3);
+    font-size: 10px;
+  }
+
+  .category-multiselect[open] .multiselect-arrow {
+    transform: rotate(180deg);
+  }
+
+  .multiselect-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 20;
+    min-width: 180px;
+    max-height: 220px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+
+  .multiselect-all {
+    padding: 6px 8px;
+    border-radius: var(--radius);
+    text-align: left;
+    font-size: 12px;
+    color: var(--text2);
+  }
+
+  .multiselect-all:hover,
+  .multiselect-all.active {
+    background: var(--bg3);
+    color: var(--text);
+  }
+
+  .multiselect-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: var(--radius);
+    font-size: 12px;
+    color: var(--text2);
+    cursor: pointer;
+  }
+
+  .multiselect-option:hover {
+    background: var(--bg3);
+    color: var(--text);
+  }
+
+  .multiselect-option input[type="checkbox"] {
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    flex-shrink: 0;
+    accent-color: var(--accent-green);
   }
 
   .expenses-total {
@@ -803,6 +992,31 @@
     display: flex;
     align-items: center;
     gap: 12px;
+  }
+
+  .expense-select {
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    flex-shrink: 0;
+    accent-color: var(--accent-green);
+    cursor: pointer;
+  }
+
+  .expense-selection-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 16px;
+    padding: 10px 16px;
+    font-size: 13px;
+    color: var(--text2);
+    font-family: var(--font-mono);
+  }
+
+  .selection-total {
+    color: var(--accent-yellow);
   }
 
   .expense-info {

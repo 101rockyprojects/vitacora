@@ -37,7 +37,7 @@
     if (dialogRef && !dialogRef.open) dialogRef.showModal();
   });
 
-  function handleBackdropClick(event: MouseEvent) {
+  function handleBackdropPointerDown(event: PointerEvent) {
     if (event.target === dialogRef) onclose();
   }
 
@@ -65,7 +65,7 @@
   bind:this={dialogRef}
   class="modal card-preview-modal"
   aria-labelledby={titleId}
-  onclick={handleBackdropClick}
+  onpointerdown={handleBackdropPointerDown}
   oncancel={handleCancel}
 >
   <header class="card-preview-header">

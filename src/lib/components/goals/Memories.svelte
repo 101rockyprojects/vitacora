@@ -212,7 +212,7 @@
   <div
     class="modal-backdrop"
     role="presentation"
-    onclick={(e) => {
+    onpointerdown={(e) => {
       if (e.target === e.currentTarget) {
         showMemForm = false;
       }

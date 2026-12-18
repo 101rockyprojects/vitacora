@@ -177,7 +177,7 @@
   {/if}
 
   {#if showForm}
-    <div class="modal-backdrop" role="presentation" onclick={(e) => {
+    <div class="modal-backdrop" role="presentation" onpointerdown={(e) => {
       if (e.target === e.currentTarget) showForm = false;
     }}>
       <div class="modal" role="dialog">

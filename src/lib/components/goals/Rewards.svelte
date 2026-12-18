@@ -90,7 +90,7 @@
 </div>
 
 {#if showRewardForm}
-  <div class="modal-backdrop" role="presentation" onclick={(e) => {
+  <div class="modal-backdrop" role="presentation" onpointerdown={(e) => {
         if (e.target === e.currentTarget) {
           showRewardForm = false
         }

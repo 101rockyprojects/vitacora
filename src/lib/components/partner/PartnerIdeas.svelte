@@ -228,7 +228,7 @@
 {#if showRandom && randomPick}
   <div 
     class="modal-backdrop" 
-    onclick={(e) => { if (e.target === e.currentTarget) showRandom = false; }}
+    onpointerdown={(e) => { if (e.target === e.currentTarget) showRandom = false; }}
     onkeydown={(e) => handleModalKeydown(e, () => showRandom = false)}
     role="presentation"
   >
@@ -251,7 +251,7 @@
 {#if showForm}
   <div 
     class="modal-backdrop" 
-    onclick={(e) => { if (e.target === e.currentTarget) showForm = false; }}
+    onpointerdown={(e) => { if (e.target === e.currentTarget) showForm = false; }}
     onkeydown={(e) => handleModalKeydown(e, () => showForm = false)}
     role="presentation"
   >

@@ -109,7 +109,7 @@
 {#if showLinkForm}
   <div
     class="modal-backdrop"
-    onclick={(e) => {
+    onpointerdown={(e) => {
       if (e.target === e.currentTarget) showLinkForm = false;
     }}
     onkeydown={(e) => {
