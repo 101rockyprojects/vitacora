@@ -13,6 +13,7 @@ import type {
   MemoryPhoto,
   MovieRating,
   MovieWatchlist,
+  SeriesProgress,
   WorkTodo,
   MovieWithRatings,
   Project,
@@ -30,6 +31,11 @@ import type {
   XpLog
 } from '$lib/types';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { parseSeriesProgress } from '$lib/utils/seriesProgress';
+
+function withValidatedProgress<T extends MovieWatchlist>(movie: T): T {
+  return { ...movie, series_progress: parseSeriesProgress(movie.series_progress) };
+}
 
 function requireUserId(userId?: string): string {
   if (!userId) {
@@ -296,17 +302,17 @@ export function createRepository(
     movieWatchlist: {
       list: async () => {
         const partnerId = await getPartnerIdFromTable(client);
-
-        if (partnerId) {
-          const { data, error } = await client
-            .from('movie_watchlist')
-            .select('*')
-            .in('added_by', [uid(), partnerId])
-            .order('created_at', { ascending: false });
-          return { data, error };
-        }
-
-        return client.from('movie_watchlist').select('*').eq('added_by', uid()).order('created_at', { ascending: false });
+        const query = partnerId
+          ? client
+              .from('movie_watchlist')
+              .select('*')
+              .in('added_by', [uid(), partnerId])
+          : client.from('movie_watchlist').select('*').eq('added_by', uid());
+        const { data, error } = await query.order('created_at', { ascending: false });
+        return {
+          data: data?.map((movie: MovieWatchlist) => withValidatedProgress(movie)),
+          error
+        };
       },
       insertMany: (titles: string[], mediaType: 'movie' | 'series' = 'movie') =>
         client.from('movie_watchlist').insert(titles.map(t => ({ title: t.trim(), added_by: uid(), media_type: mediaType }))).select(),
@@ -319,7 +325,9 @@ export function createRepository(
       updateResources: (id: string, resources: string) =>
         client.from('movie_watchlist').update({ resources }).eq('id', id),
       updateMediaType: (id: string, mediaType: 'movie' | 'series') =>
-        client.from('movie_watchlist').update({ media_type: mediaType }).eq('id', id),
+        client.from('movie_watchlist').update({ media_type: mediaType }).eq('id', id).select('id').maybeSingle(),
+      updateSeriesProgress: (id: string, progress: SeriesProgress | null) =>
+        client.rpc('update_series_progress', { p_movie_id: id, p_progress: progress }),
       remove: (id: string) => client.from('movie_watchlist').delete().eq('id', id)
     },
 
@@ -341,6 +349,7 @@ export function createRepository(
 
         const formatted = data?.map(item => ({
           ...item,
+          series_progress: parseSeriesProgress(item.series_progress),
           avg_rating: Number(item.avg_rating).toFixed(1)
         }))
         return { data: formatted, error };
@@ -354,13 +363,20 @@ export function createRepository(
             .select('*, user_rating:movie_ratings!inner(rating)')
             .in('movie_ratings.user_id', [uid(), partnerId])
             .order('created_at', { ascending: false });
-          return { data, error };
+          return {
+            data: data?.map((movie: MovieWatchlist) => withValidatedProgress(movie)),
+            error
+          };
         }
 
-        return client.from('movie_watchlist')
+        const { data, error } = await client.from('movie_watchlist')
           .select('*, user_rating:movie_ratings!inner(rating)')
           .eq('movie_ratings.user_id', uid())
           .order('created_at', { ascending: false });
+        return {
+          data: data?.map((movie: MovieWatchlist) => withValidatedProgress(movie)),
+          error
+        };
       },
       listRated: async () => {
         const { data: movies } = await client
@@ -385,6 +401,7 @@ export function createRepository(
           const avg = allRatingsNums.length ? allRatingsNums.reduce((a: number, b: number) => a + b, 0) / allRatingsNums.length : 0;
           return {
             ...m,
+            series_progress: parseSeriesProgress(m.series_progress),
             user_rating: userRating?.rating,
             partner_rating: partnerRating?.rating,
             avg_rating: avg.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 }),

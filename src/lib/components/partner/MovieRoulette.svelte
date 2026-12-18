@@ -2,9 +2,16 @@
   import { page } from "$app/state";
   import { createRepository } from "$lib/services/repository";
   import Toast from "$lib/components/Toast.svelte";
-  import type { MovieWithRatings } from "$lib/types";
+  import type { MovieWithRatings, SeriesProgress, SeriesSeasonProgress } from "$lib/types";
   import { awardXP, XP_VALUES } from "$lib/utils/xp";
   import { renderMd, formatLinks } from "$lib/utils/markdown";
+  import {
+    MAX_SERIES_EPISODES_PER_SEASON,
+    MAX_SERIES_SEASONS,
+    parseSeriesProgress,
+    summarizeSeriesProgress,
+    validateSeriesProgress,
+  } from "$lib/utils/seriesProgress";
 
   const userId = $derived(
     page.data.user?.id ?? page.data.session?.user?.id ?? "",
@@ -36,10 +43,23 @@
   let modalPoster = $state("");
   let modalResources = $state("");
   let modalMediaType = $state<"movie" | "series">("movie");
+  let modalSeasons = $state<SeriesSeasonProgress[]>([]);
+  let modalProgressSaveError = $state("");
   let modalUserRating = $state(0);
   let modalSaving = $state(false);
   let modalTextarea: HTMLTextAreaElement | null = $state(null);
   let wheelCanvas: HTMLCanvasElement | null = $state(null);
+
+  const modalSeasonsError = $derived.by(() => {
+    if (modalMediaType !== "series" || modalSeasons.length === 0) return "";
+    return validateSeriesProgress({ seasons: modalSeasons }).error ?? "";
+  });
+
+  const modalProgressSummary = $derived(
+    modalMediaType === "series" && modalSeasons.length > 0 && !modalSeasonsError
+      ? summarizeSeriesProgress({ seasons: modalSeasons })
+      : null,
+  );
 
   const wheelColorVars = [
     "--accent-green",
@@ -180,18 +200,45 @@
     modalPoster = movie.poster_url || "";
     modalResources = movie.resources || "";
     modalMediaType = (movie.media_type as "movie" | "series") || "movie";
+    modalSeasons = parseSeriesProgress(movie.series_progress)?.seasons.map((season) => ({ ...season })) ?? [];
+    modalProgressSaveError = "";
     modalUserRating = movie.user_rating || 0;
     modalSaving = false;
   }
 
   function closeMovieModal() {
     modalMovie = null;
+    modalSeasons = [];
+    modalProgressSaveError = "";
     modalTextarea = null;
+  }
+
+  function addModalSeason() {
+    if (modalSeasons.length >= MAX_SERIES_SEASONS) return;
+    const lastSeason = modalSeasons[modalSeasons.length - 1];
+    modalSeasons = [
+      ...modalSeasons,
+      {
+        season: modalSeasons.length + 1,
+        episodes: lastSeason?.episodes ?? 10,
+        watched: 0,
+      },
+    ];
+    modalProgressSaveError = "";
+  }
+
+  function removeModalSeason(index: number) {
+    modalSeasons = modalSeasons
+      .filter((_, seasonIndex) => seasonIndex !== index)
+      .map((season, seasonIndex) => ({ ...season, season: seasonIndex + 1 }));
+    modalProgressSaveError = "";
   }
 
   async function saveMovieUpdates() {
     if (!modalMovie?.id || !repo) return;
+    if (modalSeasonsError) return;
     modalSaving = true;
+    modalProgressSaveError = "";
 
     const movieId = modalMovie.id;
     const prevTitle = modalMovie.title;
@@ -199,6 +246,16 @@
     const prevResources = formatLinks(modalMovie.resources || "");
     const prevMediaType = modalMovie.media_type || "movie";
     const prevUserRating = modalMovie.user_rating || 0;
+    const prevProgress = parseSeriesProgress(modalMovie.series_progress);
+    const nextProgress =
+      modalMediaType === "series" && modalSeasons.length > 0
+        ? validateSeriesProgress({ seasons: modalSeasons }).value
+        : null;
+    const progressPayload: SeriesProgress | null =
+      modalMediaType === "series" ? nextProgress : null;
+    const progressChanged =
+      JSON.stringify(progressPayload) !== JSON.stringify(prevProgress);
+    let clearedProgress: SeriesProgress | null = null;
 
     if (modalTitle !== prevTitle) {
       await repo.movieWatchlist.updateTitle(movieId, modalTitle.trim());
@@ -212,8 +269,38 @@
       await repo.movieWatchlist.updateResources(movieId, modalResources.trim());
     }
 
+    if (modalMediaType !== prevMediaType && modalMediaType === "movie" && prevProgress) {
+      const { error } = await repo.movieWatchlist.updateSeriesProgress(movieId, null);
+      if (error) {
+        modalProgressSaveError = "No se pudo limpiar el progreso de la serie. Inténtalo de nuevo.";
+        modalSaving = false;
+        return;
+      }
+      clearedProgress = prevProgress;
+    }
+
     if (modalMediaType !== prevMediaType) {
-      await repo.movieWatchlist.updateMediaType(movieId, modalMediaType);
+      const { data: updatedMedia, error: mediaTypeError } = await repo.movieWatchlist.updateMediaType(
+        movieId,
+        modalMediaType,
+      );
+      if (mediaTypeError || !updatedMedia) {
+        if (clearedProgress) {
+          await repo.movieWatchlist.updateSeriesProgress(movieId, clearedProgress);
+        }
+        modalProgressSaveError = "No se pudo guardar el tipo. Inténtalo de nuevo.";
+        modalSaving = false;
+        return;
+      }
+    }
+
+    if (modalMediaType === "series" && progressChanged) {
+      const { error } = await repo.movieWatchlist.updateSeriesProgress(movieId, progressPayload);
+      if (error) {
+        modalProgressSaveError = "No se pudo guardar el progreso de la serie. Inténtalo de nuevo.";
+        modalSaving = false;
+        return;
+      }
     }
 
     if (modalUserRating > 0 && modalUserRating !== prevUserRating) {
@@ -372,6 +459,9 @@
     {#snippet movieCard(movie: MovieWithRatings)}
       {@const avg = movie.avg_rating || 0}
       {@const isRated = movie.total_ratings && movie.total_ratings > 0}
+      {@const progress = movie.media_type === "series"
+        ? summarizeSeriesProgress(movie.series_progress)
+        : null}
       <button
         type="button"
         class="rating-card card"
@@ -410,6 +500,34 @@
               >
             {/if}
           </div>
+          {#if progress}
+            <div class="series-progress">
+              <div class="series-progress-head">
+                <span>{progress.watchedEpisodes}/{progress.totalEpisodes} capítulos</span>
+                <span class="series-progress-pct">{progress.percent}%</span>
+              </div>
+              <div
+                class="series-progress-track"
+                role="progressbar"
+                aria-label={`Progreso de ${movie.title}`}
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow={progress.percent}
+              >
+                <div
+                  class="series-progress-fill"
+                  style={`width: ${progress.percent}%`}
+                ></div>
+              </div>
+              <div class="series-last-watched">
+                {#if progress.lastWatched}
+                  Último visto: T{progress.lastWatched.season} E{progress.lastWatched.episode}
+                {:else}
+                  Sin capítulos vistos
+                {/if}
+              </div>
+            </div>
+          {/if}
           {#if movie.resources}
             <div class="md-preview rating-resources">
               {@html renderMd(movie.resources)}
@@ -457,7 +575,7 @@
 {#if modalMovie}
   <div
     class="modal-backdrop"
-    onclick={(e) => {
+    onpointerdown={(e) => {
       if (e.target === e.currentTarget) closeMovieModal();
     }}
     role="presentation"
@@ -516,6 +634,108 @@
         />
       </div>
 
+      {#if modalMediaType === "series"}
+        <div class="series-config">
+          <div class="series-config-header">
+            <span class="series-config-title">Temporadas y capítulos</span>
+            <button
+              type="button"
+              class="btn btn-secondary series-add-btn"
+              onclick={addModalSeason}
+              disabled={modalSeasons.length >= MAX_SERIES_SEASONS}
+            >
+              + Temporada
+            </button>
+          </div>
+          {#if modalSeasons.length === 0}
+            <p class="series-config-empty">Sin temporadas configuradas</p>
+          {:else}
+            <div class="season-rows">
+              {#each modalSeasons as season, index (index)}
+                <div class="season-row">
+                  <span class="season-row-label">T{index + 1}</span>
+                  <label class="season-input">
+                    <span>Capítulos</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max={MAX_SERIES_EPISODES_PER_SEASON}
+                      step="1"
+                      bind:value={modalSeasons[index].episodes}
+                      oninput={() => (modalProgressSaveError = "")}
+                    />
+                  </label>
+                  <label class="season-input">
+                    <span>Vistos</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max={modalSeasons[index].episodes || 0}
+                      step="1"
+                      bind:value={modalSeasons[index].watched}
+                      oninput={() => (modalProgressSaveError = "")}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    class="season-remove-btn"
+                    aria-label={`Quitar temporada ${index + 1}`}
+                    title="Quitar temporada"
+                    onclick={() => removeModalSeason(index)}
+                  >
+                    ✕
+                  </button>
+                </div>
+              {/each}
+            </div>
+          {/if}
+          {#if modalProgressSummary}
+            <div class="series-progress series-modal-progress">
+              <div class="series-progress-head">
+                <span
+                  >{modalProgressSummary.watchedEpisodes}/{modalProgressSummary.totalEpisodes}
+                  capítulos</span
+                >
+                <span class="series-progress-pct"
+                  >{modalProgressSummary.percent}%</span
+                >
+              </div>
+              <div
+                class="series-progress-track"
+                role="progressbar"
+                aria-label="Vista previa del progreso"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow={modalProgressSummary.percent}
+              >
+                <div
+                  class="series-progress-fill"
+                  style={`width: ${modalProgressSummary.percent}%`}
+                ></div>
+              </div>
+              <div class="series-last-watched">
+                {#if modalProgressSummary.lastWatched}
+                  Último visto: T{modalProgressSummary.lastWatched.season} E{modalProgressSummary.lastWatched.episode}
+                {:else}
+                  Sin capítulos vistos
+                {/if}
+              </div>
+            </div>
+          {/if}
+          {#if modalSeasonsError}
+            <p class="series-progress-error" role="alert">
+              {modalSeasonsError}
+            </p>
+          {/if}
+        </div>
+      {/if}
+
+      {#if modalProgressSaveError}
+        <p class="series-progress-error" role="alert">
+          {modalProgressSaveError}
+        </p>
+      {/if}
+
       <div class="movie-modal-rating">
         <div class="star-picker">
           {#each [1, 2, 3, 4, 5] as s}
@@ -571,7 +791,7 @@
           type="button"
           class="btn btn-primary"
           onclick={saveMovieUpdates}
-          disabled={modalSaving}
+          disabled={modalSaving || !!modalSeasonsError}
         >
           {modalSaving ? "…" : "Guardar"}
         </button>
@@ -843,6 +1063,163 @@
   }
   .rating-partner {
     color: var(--accent-orange);
+  }
+
+  .series-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 4px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+
+  .series-progress-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--text2);
+    font-family: var(--font-mono);
+  }
+
+  .series-progress-pct {
+    color: var(--accent-yellow);
+    font-weight: 700;
+  }
+
+  .series-progress-track {
+    width: 100%;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--bg3);
+    overflow: hidden;
+  }
+
+  .series-progress-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent-green);
+    transition: width var(--transition);
+  }
+
+  .series-last-watched {
+    font-size: 10px;
+    color: var(--text3);
+    font-family: var(--font-mono);
+    line-height: 1.4;
+  }
+
+  .series-config {
+    margin-bottom: 16px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+  }
+
+  .series-config-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+
+  .series-config-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text2);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-family: var(--font-mono);
+  }
+
+  .series-add-btn {
+    padding: 5px 10px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .series-config-empty {
+    margin: 0;
+    font-size: 11px;
+    color: var(--text3);
+    font-family: var(--font-mono);
+  }
+
+  .season-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .season-row {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr) 28px;
+    gap: 8px;
+    align-items: end;
+  }
+
+  .season-row-label {
+    padding-bottom: 7px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+    font-family: var(--font-mono);
+  }
+
+  .season-input {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    margin: 0;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--text3);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-family: var(--font-mono);
+  }
+
+  .season-input input {
+    width: 100%;
+    min-width: 0;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+
+  .season-remove-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 32px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg3);
+    color: var(--text3);
+    cursor: pointer;
+    transition: all var(--transition);
+  }
+
+  .season-remove-btn:hover {
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+  }
+
+  .series-modal-progress {
+    margin-top: 10px;
+  }
+
+  .series-progress-error {
+    margin: 10px 0 0;
+    font-size: 11px;
+    color: var(--accent-red);
+    font-family: var(--font-mono);
+    line-height: 1.4;
   }
 
   .rating-resources {

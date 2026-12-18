@@ -198,6 +198,16 @@ export interface AreaXP {
   color: string;
 }
 
+export interface SeriesSeasonProgress {
+  season: number;
+  episodes: number;
+  watched: number;
+}
+
+export interface SeriesProgress {
+  seasons: SeriesSeasonProgress[];
+}
+
 export interface MovieWatchlist {
   id?: string;
   added_by?: string;
@@ -205,6 +215,7 @@ export interface MovieWatchlist {
   poster_url?: string;
   resources?: string;
   media_type?: 'movie' | 'series';
+  series_progress?: SeriesProgress | null;
   created_at?: string;
 }
 
